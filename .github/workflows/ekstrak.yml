@@ -1,0 +1,52 @@
+name: Ekstrak ZIP, naikkan versi, terbitkan
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: kirana
+jobs:
+  terbit:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak ZIP ke root
+        run: |
+          shopt -s nullglob
+          for z in *.zip; do
+            t=$(mktemp -d)
+            unzip -q "$z" -d "$t"
+            src="$t"
+            if [ ! -f "$src/index.html" ]; then
+              f=$(find "$t" -name index.html -not -path '*/__MACOSX/*' | head -n1)
+              [ -n "$f" ] && src=$(dirname "$f")
+            fi
+            rsync -a --exclude .git --exclude .github --exclude version.txt --exclude __MACOSX "$src/" ./
+            rm "$z"
+          done
+      - name: Naikkan versi
+        run: |
+          v=$(cat version.txt 2>/dev/null || echo 1.1.0)
+          IFS=. read -r a b c <<< "$v"
+          n="$a.$b.$((c+1))"
+          echo "$n" > version.txt
+          sed -i -E "s/Versi [0-9]+(\.[0-9]+)*/Versi $n/" index.html
+          sed -i -E "s/kirana-v[0-9.]+/kirana-v$n/" service-worker.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Versi $n"
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploy
+        uses: actions/deploy-pages@v4
