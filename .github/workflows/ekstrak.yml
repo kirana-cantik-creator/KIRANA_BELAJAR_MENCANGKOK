@@ -17,6 +17,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Ekstrak ZIP ke root
         run: |
           shopt -s nullglob
